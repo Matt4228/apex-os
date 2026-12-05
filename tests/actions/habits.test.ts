@@ -12,6 +12,7 @@ const ownedHabit = {
     category: null,
     frequency: "daily" as const,
     targetPerWeek: 7,
+    targetPerDay: 1,
     isActive: true,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -49,7 +50,7 @@ describe("toggleHabitLog", () => {
         mockedAuth.mockResolvedValue({ user: { id: "user-1" } } as never)
         prismaMock.habit.findFirst.mockResolvedValue(ownedHabit)
         prismaMock.habitLog.deleteMany.mockResolvedValue({ count: 0 })
-        const log = { id: "log-1", habitId: "habit-1", completedOn: new Date("2026-09-02T00:00:00Z"), note: null, createdAt: new Date() }
+        const log = { id: "log-1", habitId: "habit-1", completedOn: new Date("2026-09-02T00:00:00Z"), note: null, count: 1, target: 1, weekTarget: 7, frequency: "daily" as const, createdAt: new Date() }
         prismaMock.habitLog.create.mockResolvedValue(log)
 
         const result = await toggleHabitLog("habit-1", "2026-09-02")
@@ -77,7 +78,9 @@ describe("toggleHabitLog", () => {
 
         const day = new Date("2026-09-02T00:00:00Z")
         expect(prismaMock.habitLog.deleteMany).toHaveBeenCalledWith({ where: { habitId: "habit-1", completedOn: day } })
-        expect(prismaMock.habitLog.create).toHaveBeenCalledWith({ data: { habitId: "habit-1", completedOn: day } })
+        expect(prismaMock.habitLog.create).toHaveBeenCalledWith({
+            data: { habitId: "habit-1", completedOn: day, target: 1, weekTarget: 7, frequency: "daily" },
+        })
     })
 
     it("reports the day as logged when a second click's add loses the race to the first", async () => {

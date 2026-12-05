@@ -100,7 +100,9 @@ export async function toggleHabitLog(habitId: string, date: string) {
   if (removed.count > 0) return { action: "removed", date }
 
   try {
-    const log = await prisma.habitLog.create({ data: { habitId, completedOn } })
+    const log = await prisma.habitLog.create({
+      data: { habitId, completedOn, target: habit.targetPerDay, weekTarget: habit.targetPerWeek, frequency: habit.frequency }
+    })
     return { action: "added", date, log }
   } catch (error) {
     // Another request added this day's log between the remove and the add: either way the day is logged

@@ -578,9 +578,10 @@ export async function seedDemo(prisma: PrismaClient, now: Date = new Date()) {
 
     // Habits with 4 months of history; today is partly checked off
     for (const habit of HABITS) {
+        const saved = { weekTarget: habit.targetPerWeek, frequency: habit.frequency }
         const history = Array.from({ length: HISTORY_DAYS }, (_, i) => i + 1)
             .filter(n => habit.didIt(day(-n).getUTCDay(), n))
-            .map(n => ({ completedOn: day(-n) }))
+            .map(n => ({ completedOn: day(-n), ...saved }))
 
         await prisma.habit.create({
             data: {
@@ -590,7 +591,7 @@ export async function seedDemo(prisma: PrismaClient, now: Date = new Date()) {
                 frequency: habit.frequency,
                 targetPerWeek: habit.targetPerWeek,
                 isActive: true,
-                logs: { create: habit.doneToday ? [{ completedOn: day(0) }, ...history] : history },
+                logs: { create: habit.doneToday ? [{ completedOn: day(0), ...saved }, ...history] : history },
             },
         })
     }
