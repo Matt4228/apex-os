@@ -17,7 +17,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** The heatmap's rows, top to bottom: its weeks start on Sunday */
 const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"]
 
-// The havit's own color, then goal and teal, so a burst reads as this habit's win
+// The habit's own color, then gold and teal, so a burst reads as this habit's win
 const BURST_COLORS = ["var(--cat-solid)", "var(--color-win)", "var(--color-accent-light)", "var(--cat-line)"]
 
 type HabitLog = {
@@ -60,7 +60,7 @@ export default function HabitCard({
   const [error, setError] = useState<string | null>(null)
   const pop = usePop()
 
-  //The check-in that hitis the week's target, and the streak just before it, while its celebration plays
+  // The check-in that hits the week's target, and the streak just before it, while its celebration plays
   const [celebration, celebrate] = useFlash<{ day: string; streakBefore: number }>(1600)
 
   // Sunday to Saturday as "YYYY-MM-DD" days, which compare correctly as text
@@ -165,12 +165,12 @@ export default function HabitCard({
                   ))}
                 </div>
                 <div data-testid="heatmap" className="grid grid-flow-col grid-rows-7 gap-[3px] overflow-x-auto">
-                  {heatmapDays(logDays, today).map((logged, i) => (
+                  {heatmapDays(logDays, today).map((state, i) => (
                     <span
                       key={i}
-                      title={logged === null ? undefined : heatmapLabel(today, i)}
+                      title={state === null ? undefined : heatmapLabel(today, i)}
                       className={`h-2.5 w-2.5 rounded-[3px] ${
-                        logged === null ? "" : logged ? "bg-cat-solid" : "bg-cat-tint"
+                        state === null ? "" : state === "done" ? "bg-cat-solid" : state === "partial" ? "bg-cat-solid/50" : "bg-cat-tint"
                       }`}
                     />
                   ))}

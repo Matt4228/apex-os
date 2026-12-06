@@ -5,6 +5,16 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** How many weeks the habit heatmap shows, this week included */
 export const HEATMAP_WEEKS = 12
 
+/** A day on the heatmap or the week squares: hit its target, logged but short of it, or not logged */
+export type DayState = "done" | "partial" | "none"
+
+/** A day's log with the habit's settings saved on it that day */
+export type SavedLog = { completedOn: Date; count: number; target: number; weekTarget: number }
+
+/** One day's state, given the done and partial days as sets */
+const stateOf = (day: string, done: Set<string>, partial: Set<string>): DayState =>
+    done.has(day) ? "done" : partial.has(day) ? "partial" : "none"
+
 /** "2026-10-14" moved by a number of days */
 const shift = (day: string, days: number) => toDateInputValue(new Date(parseDateOnly(day).getTime() + days * DAY_MS))
 
@@ -21,16 +31,25 @@ export function weekOf(logDays: string[], today: string): boolean[] {
 }
 
 /**
- * Every day of the heatmap, oldest first, one week after another from Sunday: true logged, false not,
- * null for days after today. Always 7 x HEATMAP_WEEKS entries
+ * Every day of the heatmap, oldest first, one week after another from Sunday: done, partial, or none, and null for days after today.
+ * Always 7 x HEATMAP_WEEKS entries
  */
-export function heatmapDays(logDays: string[], today: string): (boolean | null)[] {
+export function heatmapDays(doneDays: string[], today: string, partialDays: string[] = []): (DayState | null)[] {
     const first = toDateInputValue(heatmapStart(today))
-    const logged = new Set(logDays)
+    const done = new Set(doneDays)
+    const partial = new Set(partialDays)
     return Array.from({ length: HEATMAP_WEEKS * 7 }, (_, i) => {
         const day = shift(first, i)
-        return day > today ? null : logged.has(day)
+        return day > today ? null : stateOf(day, done, partial)
     })
+}
+
+/** Sunday to Saturday of today's week as done, partial or none, for the week squares on Today */
+export function weekStates(doneDays: string[], partialDays: string[], today: string): DayState[] {
+    const sunday = toDateInputValue(weekRangeOf(today).start)
+    const done = new Set(doneDays)
+    const partial = new Set(partialDays)
+    return Array.from({ length: 7 }, (_, i) => stateOf(shift(sunday, i), done, partial))
 }
 
 /**
@@ -59,12 +78,42 @@ function perWeek(logDays: string[]): Map<string, number> {
 }
 
 /**
- * Weeks in a row that hit the target, ending with this week. This week counts once it hits the target and doesn't
- * break the run while it's still under way, the same rule as a competition's streak
+ * Days that hit the target saved on their own log, and days logged but short of it. A day is judged by the target it
+ * had, so changing a habit's target never rewrites earlier days
  */
-export function weekStreak(logDays: string[], today: string, target: number): number {
+export function splitLogs(logs: SavedLog[]): { done: string[]; partial: string[] } {
+    const done: string[] = []
+    const partial: string[] = []
+    for (const log of logs) {
+        const day = toDateInputValue(log.completedOn)
+        if (log.count >= log.target) done.push(day)
+        else if (log.count > 0) partial.push(day)
+    }
+    return { done, partial }
+}
+
+/** Each week's saved weekly target, keyed by its Sunday. The latest log in a week has the settings it ended with */
+export function weekTargets(logs: SavedLog[]): Map<string, number> {
+    const latest = new Map<string, SavedLog>()
+    for (const log of logs) {
+        const sunday = weekStart(toDateInputValue(log.completedOn))
+        const seen = latest.get(sunday)
+        if (!seen || log.completedOn > seen.completedOn) latest.set(sunday, log)
+    }
+    return new Map([...latest].map(([sunday, log]) => [sunday, log.weekTarget]))
+}
+
+/**
+ * Weeks in a row that hit the target, ending with this week. This week counts once it hits the target and doesn't
+ * break the run while it's still under way, the same rule as a competition's streak. `saved` holds each finished
+ * week's target (from weekTargets); a week missing from it uses `target`.
+ */
+export function weekStreak(logDays: string[], today: string, target: number, saved = new Map<string, number>()): number {
     const counts = perWeek(logDays)
-    const hit = (sunday: string) => (counts.get(sunday) ?? 0) >= target
+    // This week, still under way, goes by the habit's target now; finished weeks by the target they had
+    const thisWeek = weekStart(today)
+    const targetFor = (sunday: string) => (sunday === thisWeek ? target : saved.get(sunday) ?? target)
+    const hit = (sunday: string) => (counts.get(sunday) ?? 0) >= targetFor(sunday)
     let sunday = weekStart(today)
     let streak = 0
     if (hit(sunday)) streak++
@@ -92,8 +141,8 @@ function longestRun(keys: string[], step: number): number {
 export const bestDayStreak = (logDays: string[]) => longestRun(logDays, 1)
 
 /** The most weeks in a row the habit ever hit its target */
-export function bestWeekStreak(logDays: string[], target: number): number {
-    const hitWeeks = [...perWeek(logDays)].filter(([, count]) => count >= target).map(([sunday]) => sunday)
+export function bestWeekStreak(logDays: string[], target: number, saved = new Map<string, number>()): number {
+    const hitWeeks = [...perWeek(logDays)].filter(([sunday, count]) => count >= (saved.get(sunday) ?? target)).map(([sunday]) => sunday)
     return longestRun(hitWeeks, 7)
 }
 
