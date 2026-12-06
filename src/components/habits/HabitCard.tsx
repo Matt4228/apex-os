@@ -1,11 +1,22 @@
 "use client"
 
 import { useState } from "react"
-import { Pause, Pencil, Play, X } from "lucide-react"
-import { toggleHabitLog } from "@/app/actions/habits"
+import { Minus, Pause, Pencil, Play, Plus, X } from "lucide-react"
+import { stepHabitCount, toggleHabitLog } from "@/app/actions/habits"
+import {
+  bestDayStreak,
+  bestWeekStreak,
+  dayStreak,
+  heatmapDays,
+  heatmapLabel,
+  monthLabels,
+  splitLogs,
+  weekStreak,
+  weekTargets,
+  type DayState,
+} from "@/lib/habitHistory"
 import { catProps } from "@/lib/categoryColor"
 import { formatDateOnly, toDateInputValue, weekRangeOf } from "@/lib/dates"
-import { bestDayStreak, bestWeekStreak, dayStreak, heatmapDays, heatmapLabel, monthLabels, weekStreak } from "@/lib/habitHistory"
 import { Burst, Shockwave } from "@/components/ui/celebrate"
 import { failureMessage } from "@/lib/optimistic"
 import { usePop } from "@/lib/usePop"
@@ -23,6 +34,10 @@ const BURST_COLORS = ["var(--cat-solid)", "var(--color-win)", "var(--color-accen
 type HabitLog = {
   id: string
   completedOn: Date
+  /** How many times that day, and the per-day and per-week targets the habit had that day */
+  count: number
+  target: number
+  weekTarget: number
 }
 
 type Habit = {
@@ -31,23 +46,28 @@ type Habit = {
   category: string | null
   frequency: string
   targetPerWeek: number
+  targetPerDay: number
   isActive: boolean
   logs: HabitLog[]
 }
 
 const iconButton = "p-1.5 rounded-md text-ink-muted hover:text-ink hover:bg-sunken transition-colors"
 
+// The stepper's minus and plus, 44px each so they're easy to tap
+const stepButton = "flex h-11 w-11 items-center justify-center rounded-md border border-cat-line text-cat-ink transition-colors hover:bg-cat-tint disabled:cursor-not-allowed disabled:opacity-40"
+
 export default function HabitCard({
   habit,
   onDelete,
-  onLogToggle,
+  onCountChange,
   onUpdate = () => {},
   onPauseToggle = () => {},
   today,
 }: {
   habit: Habit
   onDelete: (id: string) => void
-  onLogToggle: (habitId: string, date: string, action: "added" | "removed") => void
+  /** Set a day's count on screen: 0 clears the day */
+  onCountChange: (habitId: string, date: string, count: number) => void
   /** The habit's fields as the server saved them after an edit */
   onUpdate?: (id: string, saved: HabitFields) => void
   /** Pause an active habit, or resume a paused one */
@@ -60,6 +80,9 @@ export default function HabitCard({
   const [error, setError] = useState<string | null>(null)
   const pop = usePop()
 
+  // The day the stepper acts on, for a habit counted more than once a day
+  const [selected, setSelected] = useState(today)
+
   // The check-in that hits the week's target, and the streak just before it, while its celebration plays
   const [celebration, celebrate] = useFlash<{ day: string; streakBefore: number }>(1600)
 
@@ -67,35 +90,66 @@ export default function HabitCard({
   const { start: weekStart } = weekRangeOf(today)
   const weekDays = Array.from({ length: 7 }, (_, i) => toDateInputValue(new Date(weekStart.getTime() + i * DAY_MS)))
 
-  const isLoggedOnDay = (day: string) => habit.logs.some(log => toDateInputValue(log.completedOn) === day)
+  const logOn = (day: string) => habit.logs.find(log => toDateInputValue(log.completedOn) === day)
+  const countOn = (day: string) => logOn(day)?.count ?? 0
+  // A logged day keeps the target saved on it; a day not logged yet would take the habit's target now
+  const targetOn = (day: string) => logOn(day)?.target ?? habit.targetPerDay
 
-  const completedThisWeek = weekDays.filter(isLoggedOnDay).length
+  // Done days hit their target. Partial days are logged but short of it, and count toward nothing
+  const { done, partial } = splitLogs(habit.logs)
+  const stateOn = (day: string): DayState => (done.includes(day) ? "done" : partial.includes(day) ? "partial" : "none")
+  const counted = habit.targetPerDay > 1
+
+  const completedThisWeek = weekDays.filter(day => stateOn(day) === "done").length
   const toGo = habit.targetPerWeek - completedThisWeek
   const paused = !habit.isActive
-  const logDays = habit.logs.map(log => toDateInputValue(log.completedOn))
+  // Finished weeks are judged by the weekly target saved on their logs; this week by the habit's target now
+  const saved = weekTargets(habit.logs.filter(log => log.completedOn < weekStart))
   // Daily habits count days in a row; weekly ones count weeks in a row that hit the target. Logs cover all time, so
   // the best is the real record
   const daily = habit.frequency === "daily"
-  const streak = daily ? dayStreak(logDays, today) : weekStreak(logDays, today, habit.targetPerWeek)
-  const best = daily ? bestDayStreak(logDays) : bestWeekStreak(logDays, habit.targetPerWeek)
+  const streak = daily ? dayStreak(done, today) : weekStreak(done, today, habit.targetPerWeek, saved)
+  const best = daily ? bestDayStreak(done) : bestWeekStreak(done, habit.targetPerWeek, saved)
   const unit = daily ? "day" : "week"
 
   /** Fill or empty the day on screen now; put it back and explain if the server says no */
   async function handleDayClick(dateStr: string) {
-    const action = isLoggedOnDay(dateStr) ? "removed" : "added"
+    const before = countOn(dateStr)
+    const action = before > 0 ? "removed" : "added"
     setError(null)
     setLoading(dateStr)
-    onLogToggle(habit.id, dateStr, action)
+    onCountChange(habit.id, dateStr, action === "added" ? 1 : 0)
     // Only the check-in that reaches the target is celebrated, not every one, and not those past it
     if (action === "added" && completedThisWeek + 1 === habit.targetPerWeek) celebrate({ day: dateStr, streakBefore: streak })
 
     const problem = await failureMessage(toggleHabitLog(habit.id, dateStr), "update that habit")
     if (problem) {
-      onLogToggle(habit.id, dateStr, action === "added" ? "removed" : "added")
+      onCountChange(habit.id, dateStr, before)
       celebrate(null)
       setError(problem)
     }
     setLoading(null)
+  }
+
+  /** Add one to the selected day or take one away, on screen now; put it back and explain if the server says no */
+  async function handleStep(delta: 1 | -1) {
+    const day = selected
+    const before = countOn(day)
+    const target = targetOn(day)
+    setError(null)
+    onCountChange(habit.id, day, before + delta)
+    // The step that makes the day done pops it, and celebrates if that day also hits the week's target
+    if (before < target && before + delta >= target) {
+      pop.start(day)
+      if (completedThisWeek + 1 === habit.targetPerWeek) celebrate({ day, streakBefore: streak })
+    }
+
+    const problem = await failureMessage(stepHabitCount(habit.id, day, delta), "update that habit")
+    if (problem) {
+      onCountChange(habit.id, day, before)
+      celebrate(null)
+      setError(problem)
+    }
   }
 
   if (editing) {
@@ -165,7 +219,7 @@ export default function HabitCard({
                   ))}
                 </div>
                 <div data-testid="heatmap" className="grid grid-flow-col grid-rows-7 gap-[3px] overflow-x-auto">
-                  {heatmapDays(logDays, today).map((state, i) => (
+                  {heatmapDays(done, today, partial).map((state, i) => (
                     <span
                       key={i}
                       title={state === null ? undefined : heatmapLabel(today, i)}
@@ -223,29 +277,40 @@ export default function HabitCard({
         <>
           <div className="flex gap-1.5">
             {weekDays.map(day => {
-              const isLogged = isLoggedOnDay(day)
+              const state = stateOn(day)
+              const count = countOn(day)
               const isToday = day === today
               const isFuture = day > today
               const isLoadingDay = loading === day
+              const isSelected = counted && day === selected
 
               return (
                 // Each day sits in its own box so a target hit can burst out of it
                 <div key={day} className="relative flex flex-1">
                   <button
                     aria-label={formatDateOnly(day, "EEEE, MMM d")}
-                    aria-pressed={isLogged}
+                    // A counted habit's days pick the day for the stepper; other habits check in with a tap
+                    aria-pressed={counted ? isSelected : count > 0}
                     onClick={() => {
                       if (isFuture) return
-                      if (!isLogged) pop.start(day)
+                      if (counted) {
+                        setSelected(day)
+                        return
+                      }
+                      if (count === 0) pop.start(day)
                       handleDayClick(day)
                     }}
                     onAnimationEnd={pop.end}
                     disabled={isFuture || isLoadingDay}
                     className={`flex-1 flex flex-col items-center gap-1 py-2 rounded-md transition-colors border ${pop.className(day)} ${
+                      isSelected ? "outline-2 outline-offset-2 outline-cat-solid" : ""
+                    } ${
                       isFuture
                         ? "border-line text-ink-muted cursor-not-allowed"
-                        : isLogged
+                        : state === "done"
                         ? "bg-cat-solid border-cat-solid text-cat-on-solid"
+                        : state === "partial"
+                        ? "bg-cat-tint border-cat-solid text-cat-ink"
                         : isToday
                         ? "border-cat-solid hover:bg-cat-tint text-ink-soft"
                         : "border-cat-line hover:bg-cat-tint text-ink-soft"
@@ -257,6 +322,10 @@ export default function HabitCard({
                     <span className="text-xs">
                       {formatDateOnly(day, "d")}
                     </span>
+                    {/* A counted habit shows each logged day's count under its date */}
+                    {counted && (
+                      <span className="h-3.5 text-[10px] leading-3.5 tabular-nums">{count > 0 ? `${count}/${targetOn(day)}` : ""}</span>
+                    )}
                   </button>
                   {celebration?.day === day && (
                     <>
@@ -268,6 +337,33 @@ export default function HabitCard({
               )
             })}
           </div>
+
+          {/* The stepper for the selected day: minus, the count, plus */}
+          {counted && (
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <span className="text-xs text-ink-muted">{formatDateOnly(selected, "EEE, MMM d")}</span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => handleStep(-1)}
+                  disabled={countOn(selected) === 0}
+                  aria-label={`Remove one from ${habit.title}, ${formatDateOnly(selected, "EEE, MMM d")}`}
+                  className={stepButton}
+                >
+                  <Minus size={16} aria-hidden="true" />
+                </button>
+                <span aria-live="polite" className="min-w-14 text-center text-sm font-semibold tabular-nums text-ink">
+                  {`${countOn(selected)} / ${targetOn(selected)}`}
+                </span>
+                <button
+                  onClick={() => handleStep(1)}
+                  aria-label={`Add one to ${habit.title}, ${formatDateOnly(selected, "EEE, MMM d")}`}
+                  className={stepButton}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {error && <p role="alert" className="text-sm text-danger-ink mt-2">{error}</p>}
 

@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 vi.mock("@/app/actions/habits", () => ({
     createHabit: vi.fn(),
     deleteHabit: vi.fn(),
+    stepHabitCount: vi.fn(),
     toggleHabitActive: vi.fn(),
     toggleHabitLog: vi.fn(),
     updateHabit: vi.fn(),
@@ -24,6 +25,7 @@ const habit = (o: { id?: string; title?: string; isActive?: boolean } = {}) => (
     category: "Learning",
     frequency: "weekly",
     targetPerWeek: 3,
+    targetPerDay: 1,
     isActive: o.isActive ?? true,
     logs: [],
 })
@@ -38,7 +40,7 @@ describe("editing a habit", () => {
         const onUpdate = vi.fn()
         const saved = { ...habit(), title: "Read 20 pages" }
         vi.mocked(updateHabit).mockResolvedValue({ habit: saved } as never)
-        render(<HabitCard habit={habit()} onDelete={vi.fn()} onLogToggle={vi.fn()} onUpdate={onUpdate} today={TODAY} />)
+        render(<HabitCard habit={habit()} onDelete={vi.fn()} onCountChange={vi.fn()} onUpdate={onUpdate} today={TODAY} />)
 
         await user.click(screen.getByRole("button", { name: "Edit Read" }))
         const title = screen.getByRole("textbox", { name: "Habit title" })
@@ -59,7 +61,7 @@ describe("editing a habit", () => {
     it("keeps the form open and explains when saving fails", async () => {
         const user = userEvent.setup()
         vi.mocked(updateHabit).mockResolvedValue({ error: "Invalid input" })
-        render(<HabitCard habit={habit()} onDelete={vi.fn()} onLogToggle={vi.fn()} today={TODAY} />)
+        render(<HabitCard habit={habit()} onDelete={vi.fn()} onCountChange={vi.fn()} today={TODAY} />)
 
         await user.click(screen.getByRole("button", { name: "Edit Read" }))
         await user.click(screen.getByRole("button", { name: "Save" }))
