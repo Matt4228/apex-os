@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { CategorySelect, useCategories } from "@/components/ui/category-select"
 import { Input } from "@/components/ui/input"
 
-export type HabitFields = { id: string; title: string; category: string | null; frequency: string; targetPerWeek: number }
+export type HabitFields = { id: string; title: string; category: string | null; frequency: string; targetPerWeek: number; targetPerDay: number }
 
 // A daily habit aims for most days of the week; a weekly one for a few
 const TARGETS: Record<string, number[]> = { daily: [7, 6, 5], weekly: [1, 2, 3, 4] }
@@ -60,7 +60,7 @@ export default function HabitForm<T extends HabitFields>({
             <Input name="title" placeholder="Habit title" aria-label="Habit title" defaultValue={habit?.title} required autoFocus />
             <CategorySelect name="category" defaultValue={habit?.category} />
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
                 <select
                     name="frequency"
                     aria-label="How often"
@@ -83,6 +83,20 @@ export default function HabitForm<T extends HabitFields>({
                         <option key={n} value={n}>{n}x per week</option>
                     ))}
                 </select>
+                {/* How many times a day it takes to be done; 1 is a plain yes or no */}
+                <label className="flex items-center gap-2 text-sm text-ink-muted">
+                    <Input
+                        type="number"
+                        name="targetPerDay"
+                        min={1}
+                        max={20}
+                        defaultValue={habit?.targetPerDay ?? 1}
+                        aria-label="Times per day"
+                        className="w-16"
+                        required
+                    />
+                    per day
+                </label>
             </div>
 
             {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}

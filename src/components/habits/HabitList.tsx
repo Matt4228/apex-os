@@ -48,8 +48,17 @@ export default function HabitList({ initialHabits, today }: { initialHabits: Hab
     }
 
     function handleUpdate(id: string, saved: HabitFields) {
-        const { title, category, frequency, targetPerWeek } = saved
-        setHabits(current => current.map(h => (h.id === id ? { ...h, title, category, frequency, targetPerWeek } : h)))
+        const { title, category, frequency, targetPerWeek, targetPerDay } = saved
+        setHabits(current =>
+            current.map(h => {
+                if (h.id !== id) return h
+                // Today's log takes the new targets, as the server just did; earlier days keep theirs
+                const logs = h.logs.map(l =>
+                    toDateInputValue(l.completedOn) === today ? { ...l, target: targetPerDay, weekTarget: targetPerWeek } : l
+                )
+                return { ...h, title, category, frequency, targetPerWeek, targetPerDay, logs }
+            })
+        )
     }
 
     /** Pause or resume on screen now; flip it back and explain if the server says no */
