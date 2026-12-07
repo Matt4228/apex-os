@@ -136,6 +136,7 @@ model Habit {
   category      String?
   frequency     HabitFrequency @default(daily)
   targetPerWeek Int      @default(7)
+  targetPerDay  Int      @default(1)
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -151,6 +152,11 @@ model HabitLog {
   /// The day it was done, stored as UTC midnight like other calendar dates
   completedOn DateTime
   note        String?
+  count       Int      @default(1)
+  /// The habit's settings on this day, saved so changing a setting never rewrites history
+  target      Int      @default(1)
+  weekTarget  Int
+  frequency   HabitFrequency
   createdAt   DateTime @default(now())
 
   habit       Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)

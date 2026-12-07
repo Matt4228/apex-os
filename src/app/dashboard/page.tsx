@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { formatDateOnly, parseDateOnly, toDateInputValue, weekRangeOf } from "@/lib/dates"
-import { weekOf } from "@/lib/habitHistory"
+import { splitLogs, weekStates } from "@/lib/habitHistory"
 import { occurrences } from "@/lib/occurrences"
 import { loadBlocks } from "@/lib/scheduleData"
 import { getUserToday } from "@/lib/user-today"
@@ -40,7 +40,7 @@ export default async function DashboardPage() {
             include: {
                 logs: {
                     where: { completedOn: { gte: weekStart, lt: weekEnd } },
-                    select: { completedOn: true },
+                    select: { completedOn: true, count: true, target: true, weekTarget: true },
                 },
             },
         }),
@@ -57,15 +57,21 @@ export default async function DashboardPage() {
         category: o.category,
     }))
 
-    const habitItems = habits.map(habit => ({
-        id: habit.id,
-        title: habit.title,
-        targetPerWeek: habit.targetPerWeek,
-        weekCount: habit.logs.length,
-        doneToday: habit.logs.some(log => toDateInputValue(log.completedOn) === today),
-        category: habit.category,
-        week: weekOf(habit.logs.map(log => toDateInputValue(log.completedOn)), today),
-    }))
+    const habitItems = habits.map(habit => {
+        // Done days hit the target saved on their log; partial days are logged but short of it
+        const { done, partial } = splitLogs(habit.logs)
+        return {
+            id: habit.id,
+            title: habit.title,
+            targetPerWeek: habit.targetPerWeek,
+            targetPerDay: habit.targetPerDay,
+            todayCount: habit.logs.find(log => toDateInputValue(log.completedOn) === today)?.count ?? 0,
+            weekCount: done.length,
+            doneToday: done.includes(today),
+            category: habit.category,
+            week: weekStates(done, partial, today),
+        }
+    })
 
     return (
         <main className="max-w-5xl mx-auto px-6 py-10">

@@ -10,6 +10,7 @@ type Habit = {
     category: string | null
     frequency: string
     targetPerWeek: number
+    targetPerDay: number
     isActive: boolean
     logs: never[]
 }

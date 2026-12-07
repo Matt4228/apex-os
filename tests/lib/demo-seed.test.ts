@@ -143,6 +143,24 @@ describe("seedDemo", () => {
         expect(doneToday.length).toBeLessThan(prismaMock.habit.create.mock.calls.length)
     })
 
+    it("seeds a counted job applications habit with done and partial days", async () => {
+        await run()
+
+        const habits = prismaMock.habit.create.mock.calls.map(([args]) => args.data)
+        type SeededLog = { completedOn: Date; count: number; target: number; weekTarget: number; frequency: string }
+        const logsOf = (habit: (typeof habits)[number]) => (habit.logs as unknown as { create: SeededLog[] }).create
+        const apply = habits.find(habit => habit.title === "Apply to jobs")!
+
+        expect(apply.targetPerDay).toBe(3)
+        const counts = logsOf(apply).map(log => log.count)
+        expect(counts).toContain(3)
+        expect(counts.some(count => count > 0 && count < 3)).toBe(true)
+        // Today is partway: 2 of 3
+        expect(logsOf(apply).find(log => sameDay(log.completedOn, "2026-10-11"))?.count).toBe(2)
+        // Every habit's logs carry a count and the settings of their day
+        expect(habits.flatMap(logsOf).every(log => log.count >= 1 && log.target >= 1 && log.weekTarget >= 1 && log.frequency)).toBe(true)
+    })
+
     it("creates the same story every run", async () => {
         await run()
         const first = JSON.stringify([prismaMock.goal.create.mock.calls, prismaMock.habit.create.mock.calls,

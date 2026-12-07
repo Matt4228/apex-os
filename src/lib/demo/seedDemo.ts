@@ -43,6 +43,10 @@ type SeedHabit = {
     targetPerWeek: number
     doneToday: boolean
     didIt: (dow: number, n: number) => boolean
+    /** Times a day it takes to be done; 1 when left out */
+    perDay?: number
+    /** How many times on the day n days ago (0 is today); 1 when left out */
+    countOn?: (n: number) => number
 }
 
 type SeedChange = { label: string; date: Date; cancelled?: boolean; startTime?: string; endTime?: string }
@@ -357,6 +361,10 @@ function demoSchedule(day: (offset: number) => Date, weekday: number) {
 const HABITS: SeedHabit[] = [
     { title: "Run or workout", category: "Fitness", frequency: "daily", targetPerWeek: 5, doneToday: true,
     didIt: (dow: number, n: number) => dow !== 0 && n % 6 !== 0 },
+    { title: "Apply to jobs", category: "Career", frequency: "daily", targetPerWeek: 5, doneToday: true, perDay: 3,
+    didIt: (dow: number) => dow !== 0 && dow !== 6,
+    // Most weekdays get all 3; every fourth day stops at 1 and every seventh at 2, and today is at 2 so far
+    countOn: (n: number) => (n === 0 ? 2 : n % 4 === 0 ? 1 : n % 7 === 0 ? 2 : 3) },
     { title: "LeetCode problems", category: "Career", frequency: "daily", targetPerWeek: 6, doneToday: false,
     didIt: (_dow: number, n: number) => n % 5 !== 0 },
     { title: "Read technical content", category: "Learning", frequency: "daily", targetPerWeek: 7, doneToday: true,
@@ -578,9 +586,17 @@ export async function seedDemo(prisma: PrismaClient, now: Date = new Date()) {
 
     // Habits with 4 months of history; today is partly checked off
     for (const habit of HABITS) {
+        // Each log saves the habit's settings, as the app does, so the seed reads like real use
+        const logOn = (n: number) => ({
+            completedOn: day(-n),
+            count: habit.countOn?.(n) ?? 1,
+            target: habit.perDay ?? 1,
+            weekTarget: habit.targetPerWeek,
+            frequency: habit.frequency,
+        })
         const history = Array.from({ length: HISTORY_DAYS }, (_, i) => i + 1)
             .filter(n => habit.didIt(day(-n).getUTCDay(), n))
-            .map(n => ({ completedOn: day(-n) }))
+            .map(logOn)
 
         await prisma.habit.create({
             data: {
@@ -589,8 +605,9 @@ export async function seedDemo(prisma: PrismaClient, now: Date = new Date()) {
                 category: habit.category,
                 frequency: habit.frequency,
                 targetPerWeek: habit.targetPerWeek,
+                targetPerDay: habit.perDay ?? 1,
                 isActive: true,
-                logs: { create: habit.doneToday ? [{ completedOn: day(0) }, ...history] : history },
+                logs: { create: habit.doneToday ? [logOn(0), ...history] : history },
             },
         })
     }

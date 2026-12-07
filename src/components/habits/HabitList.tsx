@@ -15,14 +15,18 @@ import { Repeat } from "lucide-react"
 type HabitLog = {
     id: string
     completedOn: Date
+    count: number
+    target: number
+    weekTarget: number
 }
 
-type Habit ={
+type Habit = {
     id: string
     title: string
     category: string | null
     frequency: string
     targetPerWeek: number
+    targetPerDay: number
     isActive: boolean
     logs: HabitLog[]
 }
@@ -44,8 +48,17 @@ export default function HabitList({ initialHabits, today }: { initialHabits: Hab
     }
 
     function handleUpdate(id: string, saved: HabitFields) {
-        const { title, category, frequency, targetPerWeek } = saved
-        setHabits(current => current.map(h => (h.id === id ? { ...h, title, category, frequency, targetPerWeek } : h)))
+        const { title, category, frequency, targetPerWeek, targetPerDay } = saved
+        setHabits(current =>
+            current.map(h => {
+                if (h.id !== id) return h
+                // Today's log takes the new targets, as the server just did; earlier days keep theirs
+                const logs = h.logs.map(l =>
+                    toDateInputValue(l.completedOn) === today ? { ...l, target: targetPerDay, weekTarget: targetPerWeek } : l
+                )
+                return { ...h, title, category, frequency, targetPerWeek, targetPerDay, logs }
+            })
+        )
     }
 
     /** Pause or resume on screen now; flip it back and explain if the server says no */
@@ -70,27 +83,18 @@ export default function HabitList({ initialHabits, today }: { initialHabits: Hab
       requestDelete(id, habit.title)
     }
 
-    function handleLogToggle(habitId: string, date: string, action: "added" | "removed") {
+    /** Set a day's count on screen. 0 clears the day; a new day takes the habit's settings now */
+    function handleCountChange(habitId: string, date: string, count: number) {
         setHabits(current =>
             current.map(h => {
                 if (h.id !== habitId) return h
-                if (action === "removed") {
-                    return {
-                        ...h,
-                        logs: h.logs.filter(l => toDateInputValue(l.completedOn) !== date),
-                    }
-                } else {
-                    return {
-                        ...h,
-                        logs: [
-                            ...h.logs,
-                            { 
-                                id: crypto.randomUUID(),
-                                completedOn: parseDateOnly(date), 
-                            },
-                        ],
-                    }
-                }
+                const others = h.logs.filter(l => toDateInputValue(l.completedOn) !== date)
+                if (count === 0) return { ...h, logs: others }
+                const existing = h.logs.find(l => toDateInputValue(l.completedOn) === date)
+                const log = existing
+                    ? { ...existing, count }
+                    : { id: crypto.randomUUID(), completedOn: parseDateOnly(date), count, target: h.targetPerDay, weekTarget: h.targetPerWeek }
+                return { ...h, logs: [...others, log] }
             })
         )
     }
@@ -108,7 +112,7 @@ export default function HabitList({ initialHabits, today }: { initialHabits: Hab
                         key={habit.id}
                         habit={habit}
                         onDelete={handleDelete}
-                        onLogToggle={handleLogToggle}
+                        onCountChange={handleCountChange}
                         onUpdate={handleUpdate}
                         onPauseToggle={handlePauseToggle}
                         today={today}
@@ -128,7 +132,7 @@ export default function HabitList({ initialHabits, today }: { initialHabits: Hab
                                 key={habit.id}
                                 habit={habit}
                                 onDelete={handleDelete}
-                                onLogToggle={handleLogToggle}
+                                onCountChange={handleCountChange}
                                 onUpdate={handleUpdate}
                                 onPauseToggle={handlePauseToggle}
                                 today={today}

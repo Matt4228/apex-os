@@ -20,9 +20,9 @@ export default async function HabitsPage() {
         orderBy: { createdAt: "desc" },
         include: {
             logs: {
-                // Every log, for the best streak ever, but only the id and date of each; the heatmap shows the last
-                // twelve weeks of them and the card counts this week on its own
-                select: { id: true, completedOn: true },
+                // Every log, for the best streak ever: its id, date, count and the targets saved on it. The heatmap
+                // shows the last twelve weeks of them and the card counts this week on its own
+                select: { id: true, completedOn: true, count: true, target: true, weekTarget: true },
                 where: { completedOn: { lt: weekEnd } },
             },
         },
