@@ -45,6 +45,29 @@ describe("BlockForm", () => {
         vi.mocked(updateScheduleBlock).mockReset().mockResolvedValue({ block: series, exceptions: [] } as never)
     })
 
+    it("moves the end with the start, keeping the length", async () => {
+        const user = userEvent.setup()
+        render(<BlockForm day="2026-10-14" onCancel={() => {}} />)
+        await user.click(screen.getByRole("combobox", { name: "Start" }))
+        await user.click(screen.getByRole("option", { name: "09:30" }))
+        expect(screen.getByRole("combobox", { name: "End" })).toHaveValue("10:30")
+
+        const sent = await addBlock(user)
+        expect(sent.get("startTime")).toBe("09:30")
+        expect(sent.get("endTime")).toBe("10:30")
+    })
+
+    it("changes only the end when the end is picked, up to 24:00", async () => {
+        const user = userEvent.setup()
+        render(<BlockForm day="2026-10-14" onCancel={() => {}} />)
+        await user.click(screen.getByRole("combobox", { name: "End" }))
+        await user.click(screen.getByRole("option", { name: "24:00 (15 h)" }))
+        expect(screen.getByRole("combobox", { name: "Start" })).toHaveValue("09:00")
+
+        const sent = await addBlock(user)
+        expect(sent.get("endTime")).toBe("24:00")
+    })
+
     it("starts a new block on the day it was opened from, not repeating", async () => {
         const user = userEvent.setup()
         render(<BlockForm day="2026-10-14" onCancel={() => {}} />)

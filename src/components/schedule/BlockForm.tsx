@@ -5,7 +5,9 @@ import { createScheduleBlock, updateScheduleBlock, type Scope } from "@/app/acti
 import { Button } from "@/components/ui/button"
 import { CategorySelect, useCategories } from "@/components/ui/category-select"
 import { Input } from "@/components/ui/input"
+import { TimePicker } from "@/components/ui/time-picker"
 import { parseDateOnly } from "@/lib/dates"
+import { keepLength } from "@/lib/time-input"
 import type { Exception } from "@/lib/occurrences"
 import { fieldsOf, toFormData } from "./blockFields"
 import ScopeDialog from "./ScopeDialog"
@@ -138,15 +140,18 @@ export default function BlockForm({
                 <Input type="date" value={fields.startDate} onChange={e => set({ startDate: e.target.value })} required />
             </label>
 
+            {/* Moving the start moves the end with it, so the block keeps its length */}
             <div className="flex gap-3">
-                <label className="flex-1 space-y-1">
-                    <span className="text-xs text-ink-muted">Start</span>
-                    <Input type="time" value={fields.startTime} onChange={e => set({ startTime: e.target.value })} required />
-                </label>
-                <label className="flex-1 space-y-1">
-                    <span className="text-xs text-ink-muted">End</span>
-                    <Input type="time" value={fields.endTime} onChange={e => set({ endTime: e.target.value })} required />
-                </label>
+                <div className="flex-1">
+                    <TimePicker
+                        label="Start"
+                        value={fields.startTime}
+                        onChange={time => set({ startTime: time, endTime: keepLength(fields.startTime, time, fields.endTime) })}
+                    />
+                </div>
+                <div className="flex-1">
+                    <TimePicker label="End" value={fields.endTime} after={fields.startTime} onChange={time => set({ endTime: time })} />
+                </div>
             </div>
 
             {/* The block's color comes from its category */}
